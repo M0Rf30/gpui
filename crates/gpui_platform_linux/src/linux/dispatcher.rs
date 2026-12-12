@@ -27,11 +27,30 @@ pub(crate) struct LinuxDispatcher {
 
 const MIN_THREADS: usize = 2;
 
+/// The environment variable that sets the number of background worker threads, in place of one
+/// per available core. Values below [`MIN_THREADS`] are raised to it.
+const BACKGROUND_THREADS_ENV: &str = "GPUI_BACKGROUND_THREADS";
+
+/// The number of background worker threads to start, given the value of
+/// [`BACKGROUND_THREADS_ENV`] and the number of cores available.
+fn background_thread_count(configured: Option<&str>, available: usize) -> usize {
+    let count = match configured {
+        Some(value) => value.trim().parse().unwrap_or_else(|_| {
+            log::warn!("Ignoring {BACKGROUND_THREADS_ENV}={value:?}: not a number of threads");
+            available
+        }),
+        None => available,
+    };
+    count.max(MIN_THREADS)
+}
+
 impl LinuxDispatcher {
     pub fn new(main_sender: PriorityQueueCalloopSender<RunnableVariant>) -> Self {
         let (background_sender, background_receiver) = PriorityQueueReceiver::new();
-        let thread_count =
-            std::thread::available_parallelism().map_or(MIN_THREADS, |i| i.get().max(MIN_THREADS));
+        let thread_count = background_thread_count(
+            std::env::var(BACKGROUND_THREADS_ENV).ok().as_deref(),
+            std::thread::available_parallelism().map_or(MIN_THREADS, |count| count.get()),
+        );
 
         let mut background_threads = (0..thread_count)
             .map(|i| {
@@ -365,5 +384,26 @@ mod tests {
 
         assert!(data.got_msg);
         assert!(data.got_closed);
+    }
+
+    #[test]
+    fn background_threads_default_to_the_available_cores() {
+        assert_eq!(background_thread_count(None, 16), 16);
+        assert_eq!(background_thread_count(None, 1), 2);
+    }
+
+    #[test]
+    fn background_threads_follow_the_environment_variable() {
+        assert_eq!(background_thread_count(Some("4"), 16), 4);
+        assert_eq!(background_thread_count(Some(" 32 "), 16), 32);
+        assert_eq!(background_thread_count(Some("1"), 16), 2);
+        assert_eq!(background_thread_count(Some("0"), 16), 2);
+    }
+
+    #[test]
+    fn background_threads_ignore_a_value_that_is_not_a_number() {
+        assert_eq!(background_thread_count(Some("many"), 8), 8);
+        assert_eq!(background_thread_count(Some("-1"), 8), 8);
+        assert_eq!(background_thread_count(Some(""), 8), 8);
     }
 }
