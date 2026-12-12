@@ -16,7 +16,13 @@ path = "src/gpui_platform_linux.rs"
 doctest = false
 
 [features]
-default = ["wayland", "x11"]
+default = ["wayland", "x11", "credentials", "system-notifications"]
+# `Platform::{write,read,delete}_credentials`, stored in the Secret Service through `oo7`.
+# Without it they return an error.
+credentials = ["dep:oo7"]
+# `Platform::show_system_notification` and the rest of the system notification API, sent over
+# D-Bus through `notify-rust`. Without it they do nothing.
+system-notifications = ["dep:notify-rust"]
 test-support = ["gpui/test-support"]
 wayland = [
     "dep:accesskit_unix",
@@ -69,13 +75,15 @@ url.workspace = true
 uuid.workspace = true
 
 # Always used
+calloop = "0.14.3"
+raw-window-handle.workspace = true
+
+# Optional features
 oo7 = { workspace = true, features = [
     "async-std",
     "native_crypto",
-] }
-calloop = "0.14.3"
-notify-rust.workspace = true
-raw-window-handle.workspace = true
+], optional = true }
+notify-rust = { workspace = true, optional = true }
 
 # Used in both windowing options
 ashpd = { workspace = true, optional = true }

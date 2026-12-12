@@ -47,6 +47,7 @@ pub(crate) const SCROLL_LINES: f32 = 3.0;
 pub(crate) const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(400);
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) const DOUBLE_CLICK_DISTANCE: Pixels = px(5.0);
+#[cfg(feature = "credentials")]
 pub(crate) const KEYRING_LABEL: &str = "zed-github-account";
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
@@ -92,7 +93,9 @@ pub(crate) struct LinuxCommon {
     pub(crate) callbacks: PlatformHandlers,
     pub(crate) signal: LoopSignal,
     pub(crate) menus: Vec<OwnedMenu>,
+    #[cfg(feature = "system-notifications")]
     app_name: Option<String>,
+    #[cfg(feature = "system-notifications")]
     system_notifications: crate::linux::system_notifications::SystemNotificationState,
     #[cfg_attr(
         not(all(target_os = "linux", any(feature = "wayland", feature = "x11"))),
@@ -145,7 +148,9 @@ impl LinuxCommon {
             callbacks,
             signal,
             menus: Vec::new(),
+            #[cfg(feature = "system-notifications")]
             app_name: None,
+            #[cfg(feature = "system-notifications")]
             system_notifications: crate::linux::system_notifications::SystemNotificationState::new(
             ),
             power_sender,
@@ -546,6 +551,14 @@ impl LinuxPlatform {
                 .and_then(|result| result)
         })
     }
+}
+
+/// The error credential methods return when the `credentials` feature is off.
+#[cfg(not(feature = "credentials"))]
+fn no_credential_store() -> anyhow::Error {
+    anyhow!(
+        "this build of gpui_platform_linux has no credential store: enable its `credentials` feature"
+    )
 }
 
 impl Drop for LinuxPlatform {
@@ -982,10 +995,12 @@ impl Platform for LinuxPlatform {
         });
     }
 
+    #[cfg(feature = "system-notifications")]
     fn set_app_identity(&self, _identifier: &str, name: &str) {
         self.with_common(|common| common.app_name = Some(name.to_string()));
     }
 
+    #[cfg(feature = "system-notifications")]
     fn show_system_notification(&self, notification: gpui::SystemNotification) {
         self.with_common(|common| {
             common.system_notifications.show(
@@ -996,11 +1011,13 @@ impl Platform for LinuxPlatform {
         });
     }
 
+    #[cfg(feature = "system-notifications")]
     fn dismiss_system_notification(&self, tag: &str) -> Task<()> {
         self.with_common(|common| common.system_notifications.dismiss(tag));
         Task::ready(())
     }
 
+    #[cfg(feature = "system-notifications")]
     fn on_system_notification_response(
         &self,
         callback: Box<dyn FnMut(gpui::SystemNotificationResponse)>,
@@ -1071,6 +1088,7 @@ impl Platform for LinuxPlatform {
         self.with_common(|common| common.auto_hide_scrollbars)
     }
 
+    #[cfg(feature = "credentials")]
     fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
         let url = url.to_string();
         let username = username.to_string();
@@ -1090,6 +1108,7 @@ impl Platform for LinuxPlatform {
         })
     }
 
+    #[cfg(feature = "credentials")]
     fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
         let url = url.to_string();
         self.background_executor().spawn(async move {
@@ -1118,6 +1137,7 @@ impl Platform for LinuxPlatform {
         })
     }
 
+    #[cfg(feature = "credentials")]
     fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
         let url = url.to_string();
         self.background_executor().spawn(async move {
@@ -1135,6 +1155,21 @@ impl Platform for LinuxPlatform {
 
             Ok(())
         })
+    }
+
+    #[cfg(not(feature = "credentials"))]
+    fn write_credentials(&self, _url: &str, _username: &str, _password: &[u8]) -> Task<Result<()>> {
+        Task::ready(Err(no_credential_store()))
+    }
+
+    #[cfg(not(feature = "credentials"))]
+    fn read_credentials(&self, _url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
+        Task::ready(Err(no_credential_store()))
+    }
+
+    #[cfg(not(feature = "credentials"))]
+    fn delete_credentials(&self, _url: &str) -> Task<Result<()>> {
+        Task::ready(Err(no_credential_store()))
     }
 
     fn window_appearance(&self) -> WindowAppearance {

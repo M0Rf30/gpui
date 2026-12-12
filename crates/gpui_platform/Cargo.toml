@@ -17,7 +17,7 @@ test = false
 doctest = false
 
 [features]
-default = ["multithreaded"]
+default = ["multithreaded", "credentials", "system-notifications"]
 # Threads in the browser: needs a nightly toolchain and a cross-origin-isolated
 # page. Off, gpui_platform_web builds on stable.
 multithreaded = ["gpui_platform_web/multithreaded"]
@@ -30,6 +30,11 @@ inspector = ["gpui/inspector"]
 text-system = ["font-kit", "gpui_renderer_wgpu"]
 test-support = ["gpui/test-support", "gpui_platform_macos/test-support", "gpui_platform_windows/test-support", "gpui_renderer_wgpu/test-support", "headless-renderer", "text-system"]
 runtime_shaders = ["gpui_platform_macos/runtime_shaders", "gpui_platform_ios/runtime_shaders"]
+# Linux: the Secret Service credential store, which pulls in `oo7`. Without it the credential
+# methods return an error.
+credentials = ["gpui_platform_linux/credentials"]
+# Linux: D-Bus system notifications, which pull in `notify-rust`. Without it they do nothing.
+system-notifications = ["gpui_platform_linux/system-notifications"]
 wayland = ["gpui_platform_linux/wayland"]
 x11 = ["gpui_platform_linux/x11"]
 
